@@ -50,7 +50,8 @@ public struct Pace: Sendable, Equatable {
         compute(percent: percent, resetsAt: resetsAt, windowSeconds: window.seconds, now: now)
     }
 
-    /// Same as above for a window of any length (Codex reports its own lengths).
+    /// Same as above for a window of any length (Codex and OpenCode report their
+    /// own lengths; OpenCode's monthly window uses the actual calendar month).
     public static func compute(percent: Double, resetsAt: Date, windowSeconds: Double, now: Date = Date()) -> Pace? {
         guard windowSeconds > 0 else { return nil }
         let windowStart = resetsAt.addingTimeInterval(-windowSeconds)

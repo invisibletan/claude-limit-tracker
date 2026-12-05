@@ -80,6 +80,7 @@ public struct MenuBarConfig: Sendable, Equatable {
     public var weeklyGlyph = true
     public var weeklyPace = PaceSelection.all
     /// "Current week (Fable)" group — same composable elements as weekly.
+    /// It also drives a source's generic third meter (OpenCode Go's "M:").
     public var fableRing = false
     public var fablePercent = true
     public var fableGlyph = true
