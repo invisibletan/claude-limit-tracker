@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import ServiceManagement
 import UsageCore
@@ -228,8 +229,7 @@ struct PreferencesView: View {
             }
             .formStyle(.grouped)
         }
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 480, height: min(760, (NSScreen.main?.visibleFrame.height ?? 880) - 120))
     }
 
     private var codexStatus: (text: String, isError: Bool)? {
