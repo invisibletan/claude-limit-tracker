@@ -17,7 +17,8 @@ enum ClawdIcon {
     /// One composited image for the whole menu bar label — Clawd on the left,
     /// then one segment per visible account composed from the config's
     /// elements: `[name] [tag] [session: ring % glyph] [W: ring % glyph] [F: ring % glyph]`
-    /// (Codex appends one more segment tagged "CX"). Pace
+    /// (Codex appends a segment tagged "CX"; OpenCode Go appends "OC" with a
+    /// third "M:" group for its monthly window). Pace
     /// glyphs are monochrome SF Symbols (flame / equal / tortoise) tinted with
     /// the resolved label color. Each window's ring stroke is colored by its pace
     /// tier (green slow / amber steady / red fast-or-near-cap); percent text turns
@@ -94,7 +95,7 @@ enum ClawdIcon {
             // Session group: ring, percent, pace glyph — rendered only while
             // the window's current pace is a checked state (or still unknown).
             var session: [Token] = []
-            if cfg.sessionPace.showsGroup(for: item.sessionPace) {
+            if item.showsSession, cfg.sessionPace.showsGroup(for: item.sessionPace) {
                 if cfg.sessionRing {
                     session.append(.ring(percent: item.sessionPercent, color: Palette.nsColor(pace: item.sessionPace, percent: item.sessionPercent)))
                 }
@@ -165,10 +166,39 @@ enum ClawdIcon {
                 tokens += fable
             }
 
+            // Generic third meter ("M:" for OpenCode Go's monthly window).
+            // It reuses the Fable group's element and pace settings so the
+            // source with a third window needs no extra preference surface.
+            var tertiary: [Token] = []
+            if let percent = item.tertiaryPercent, cfg.fablePace.showsGroup(for: item.tertiaryPace) {
+                let label = item.tertiaryLabel ?? "M:"
+                if cfg.fableRing || cfg.fablePercent {
+                    tertiary.append(.text(NSAttributedString(string: label, attributes: weeklyLabelAttrs)))
+                    if cfg.fableRing {
+                        tertiary.append(.ring(percent: percent, color: Palette.nsColor(pace: item.tertiaryPace, percent: percent)))
+                    }
+                    if cfg.fablePercent {
+                        if cfg.fableRing { tertiary.append(.gap(gapRingPct)) }
+                        tertiary.append(.text(NSAttributedString(string: Format.percent(percent), attributes: pctAttrs(percent, item.tertiaryPace))))
+                    }
+                }
+                if let glyph = glyphImage(item.tertiaryPace, enabled: cfg.fableGlyph) {
+                    if !tertiary.isEmpty { tertiary.append(.gap(gapPctGlyph)) }
+                    tertiary.append(.image(glyph))
+                }
+            }
+            if !tertiary.isEmpty {
+                if !tokens.isEmpty {
+                    let bareGlyphOnly = !(cfg.fableRing || cfg.fablePercent)
+                    tokens.append(.gap(bareGlyphOnly ? gapPctGlyph : gapWeekly))
+                }
+                tokens += tertiary
+            }
+
             // An account whose groups are all hidden (pace filter) disappears
             // entirely — a bare name with no data is noise, and dropping it
             // lets the mascot fallback fire when every account is filtered.
-            guard !(session.isEmpty && weekly.isEmpty && fable.isEmpty) else { continue }
+            guard !(session.isEmpty && weekly.isEmpty && fable.isEmpty && tertiary.isEmpty) else { continue }
             // Trim trailing gaps (defensive; group content follows the name).
             while case .some(.gap) = tokens.last { tokens.removeLast() }
             guard !tokens.isEmpty else { continue }

@@ -1,7 +1,7 @@
 # Claude Usage Tracker — คู่มือใช้งาน
 
 แอพเมนูบาร์ macOS ที่โชว์ **usage ของ Claude** (limit 5 ชั่วโมง + รายสัปดาห์ + Current week (Fable)) แบบเรียลไทม์
-มี Clawd เดินน่ารักๆ + วงแหวนบอกระดับการใช้งาน — ถ้าใช้ **Codex** ด้วย ก็โชว์ limit ของ Codex ข้างกันได้ (ดูข้อ 3.1)
+มี Clawd เดินน่ารักๆ + วงแหวนบอกระดับการใช้งาน — ถ้าใช้ **Codex** หรือ **OpenCode Go** ด้วย ก็โชว์ limit ของมันข้างกันได้ (ดูข้อ 3.1 และ 3.2)
 
 ---
 
@@ -46,6 +46,15 @@
 
 > แอพถาม Codex CLI ในเครื่องคุณเอง (`codex app-server`) — Codex จัดการล็อกอินของมันเอง แอพนี้**ไม่อ่าน/ไม่เก็บ** credential ของ OpenAI
 
+### 3.2 OpenCode Go (ไม่บังคับ)
+
+1. ติดตั้ง OpenCode CLI จาก https://opencode.ai
+2. ล็อกอินด้วยบัญชีที่มี **Go subscription** ผ่าน CLI ครั้งเดียว
+3. จบ — ภายใน ~1 นาที บนเมนูบาร์จะมีส่วน **`OC`** (OpenCode Go) ต่อท้าย และในหน้าต่างที่คลิกเปิดจะมีหมวด **OpenCode Go** โชว์ limit 5 ชั่วโมง (rolling), รายสัปดาห์ และรายเดือน
+
+> แอพเรียก `opencode api GET /api/experimental/usage/limits` ในเครื่องคุณเอง — OpenCode จัดการล็อกอินของมันเอง แอพนี้**ไม่อ่าน/ไม่เก็บ** credential ของ OpenCode
+> endpoint นี้ยังเป็น experimental แอพจึงอ่านแบบระวังตัว: field เกินมาไม่เป็นไร และหน้าต่างที่หายไป/null จะถือว่าไม่รู้ค่า (ไม่ทำให้แอพพัง)
+
 ---
 
 ## 4. อ่านค่ายังไง
@@ -58,6 +67,7 @@
 - **`W:` + ตัวเลข %** = การใช้งานในหน้าต่างรายสัปดาห์ พร้อมไอคอนความเร็วของมันเอง
 - **`F:` + ตัวเลข %** = Current week (Fable) — limit รายสัปดาห์เฉพาะโมเดล Fable พร้อมไอคอนความเร็วของมันเอง (ซ่อนอัตโนมัติถ้าอ่านค่าไม่ได้ เช่น แผนที่ไม่มี Fable)
 - **`CX` + วงแหวน + %** = Codex (ต่อท้ายบัญชี Claude) — วงแหวนกับ % คือ limit 5 ชั่วโมงของ Codex, `W:` คือรายสัปดาห์ ใช้การตั้งค่า Elements ชุดเดียวกับ Session/Weekly
+- **`OC` + วงแหวน + %** = OpenCode Go (ต่อท้าย Codex) — วงแหวนกับ % คือ limit 5 ชั่วโมง (rolling), `W:` คือรายสัปดาห์, `M:` คือรายเดือน (ใช้การตั้งค่ากลุ่มที่สาม/F:)
 - **ข้อมูลค้าง (stale)** = ถ้ารีเฟรชไม่สำเร็จนานเกิน ~10 นาที ส่วนของบัญชีนั้นจะ**จางลง** — ตัวเลขคือค่าดีล่าสุดที่รู้ แต่เชื่อถือไม่ได้แล้ว
 - ปรับแต่งได้ใน Preferences: ซ่อน `W:`, เลือกโหมดไอคอนความเร็ว (ทั้งหมด / ซ่อนเต่า / ไฟอย่างเดียว / ใช้สีวงแหวนแทน / ปิด)
 
@@ -65,13 +75,16 @@
 - **5-hour limit** — % + เวลาที่จะรีเซ็ต
 - **Weekly limit** — % + เวลาที่จะรีเซ็ต
 - **Current week (Fable)** — % + เวลาที่จะรีเซ็ต (โชว์เฉพาะเมื่ออ่านค่าได้)
+- **Codex** — 5-hour + Weekly ของ Codex (โชว์เมื่อติดตั้งและล็อกอิน Codex CLI แล้ว)
+- **OpenCode Go** — 5-hour (rolling) + Weekly + Monthly ของ Go (โชว์เมื่อติดตั้ง OpenCode CLI และมี Go subscription)
 
 ---
 
 ## 5. Preferences
 
-- **Notifications** — *Notify when a limit crosses to Fast*: เด้งแจ้งเตือน macOS เมื่อหน้าต่างใดก็ตาม (5 ชม. / รายสัปดาห์ / Current week (Fable)) เริ่มเผาผลาญ 🔥 เร็ว และเด้งอีกครั้งเมื่อกลับมาช้ากว่า Fast — ครั้งแรก macOS จะขอสิทธิ์แจ้งเตือน (การรีเซ็ตหน้าต่างไม่นับว่า "กลับต่ำกว่า Fast"; เปิดใช้งานโดยค่าเริ่มต้น)
+- **Notifications** — *Notify when a limit crosses to Fast*: เด้งแจ้งเตือน macOS เมื่อหน้าต่างใดก็ตาม (5 ชม. / รายสัปดาห์ / Current week (Fable) / Codex / OpenCode Go) เริ่มเผาผลาญ 🔥 เร็ว และเด้งอีกครั้งเมื่อกลับมาช้ากว่า Fast — ครั้งแรก macOS จะขอสิทธิ์แจ้งเตือน (การรีเซ็ตหน้าต่างไม่นับว่า "กลับต่ำกว่า Fast"; เปิดใช้งานโดยค่าเริ่มต้น)
 - **Codex** — *Track Codex usage* (เปิด/ปิดการอ่าน Codex; ค่าเริ่มต้นเปิด, ถ้าไม่ได้ติดตั้ง Codex ก็ไม่มีอะไรโผล่) + *Show on menu bar (CX)* (ซ่อนส่วน CX บนบาร์ได้ถ้าเมนูบาร์แน่น — ในหน้าต่างยังโชว์อยู่) + บรรทัดสถานะ เช่น "Connected · Plus plan"
+- **OpenCode Go** — *Track OpenCode Go usage* (เปิด/ปิดการอ่าน OpenCode Go; ค่าเริ่มต้นเปิด, ถ้าไม่ได้ติดตั้ง CLI หรือไม่มี Go subscription ก็ไม่มีอะไรโผล่) + *Show on menu bar (OC)* (ซ่อนส่วน OC บนบาร์ได้ — ในหน้าต่างยังโชว์อยู่) + บรรทัดสถานะ เช่น "Connected · Personal"
 - **Refresh every** — รีเฟรชทุกกี่วินาที (ค่าเริ่มต้น 60)
 - **หมวด Menu bar** — ประกอบบาร์ได้เป็นรายหน้าต่าง (แยกเป็นหมวดของแต่ละหน้าต่างใน Preferences):
   - **Menu bar**: Clawd mascot / Account names — เปิด/ปิดระดับไอเท็ม
@@ -87,8 +100,8 @@
 ## 6. ความเป็นส่วนตัว / ปลอดภัยไหม
 
 - token เก็บไว้**ในเครื่องคุณเท่านั้น** (ไฟล์สิทธิ์ `0600`) — **ไม่แตะ Keychain**
-- แอพเรียกแค่ **API ของ Anthropic เอง** ด้วย token ของคุณ ไม่มี server อื่น ไม่มี tracking
-- แต่ละรอบรีเฟรชใช้ประมาณ **1 token** (เรียกโมเดล Fable เพื่ออ่านหน้าต่าง Fable ด้วย; ถ้าเรียกไม่ได้จะถอยไปใช้ Haiku — แทบไม่มีผลกับ limit)
+- แอพเรียกแค่ **API ของ Anthropic เอง** ด้วย token ของคุณ และเรียก **CLI ในเครื่อง** (Codex/OpenCode) สำหรับ limit ของมัน — ไม่มี server อื่นของแอพ ไม่มี tracking
+- แต่ละรอบรีเฟรชใช้ประมาณ **1 token** ต่อบัญชี Claude (เรียกโมเดล Fable เพื่ออ่านหน้าต่าง Fable ด้วย; ถ้าเรียกไม่ได้จะถอยไปใช้ Haiku — แทบไม่มีผลกับ limit); Codex/OpenCode ใช้ CLI ในเครื่อง ไม่กิน token ของ Claude
 - ต้องการลบ token: Preferences → **Clear**
 
 ---
@@ -103,8 +116,13 @@
 | เปิดแอพไม่ได้ | คลิกขวา → Open หรือ System Settings → Privacy & Security → Open Anyway |
 | **Not signed in to Codex** | รัน `codex login` ใน Terminal แล้วรอรีเฟรชรอบถัดไป |
 | **Codex CLI not found** | ติดตั้ง Codex CLI (`brew install codex`) — หรือปิด *Track Codex usage* ถ้าไม่ใช้ |
-| ไอคอนหายจากเมนูบาร์ | เมนูบาร์เต็ม (โดยเฉพาะ MacBook ที่มี notch) — ปิด *Show on menu bar (CX)* / *Account names* หรือปิด element บางตัวเพื่อให้ไอคอนแคบลง |
+| **OpenCode CLI not found** | ติดตั้ง OpenCode CLI จาก https://opencode.ai — หรือปิด *Track OpenCode Go usage* ถ้าไม่ใช้ |
+| **OpenCode Go reported no usage data** | ล็อกอิน OpenCode CLI ด้วยบัญชีที่มี Go subscription แล้วรอรีเฟรชรอบถัดไป |
+| ไอคอนหายจากเมนูบาร์ | เมนูบาร์เต็ม (โดยเฉพาะ MacBook ที่มี notch) — ปิด *Show on menu bar (CX)* / *Show on menu bar (OC)* / *Account names* หรือปิด element บางตัวเพื่อให้ไอคอนแคบลง |
 
 > **หมายเหตุ:** แอพโชว์ **5-hour + weekly (รวมทุกโมเดล) + Current week (Fable)** —
 > ตัวเลขชุดเดียวกับ https://claude.ai/settings/usage
 > ถ้าแถว Fable ไม่ขึ้น = บัญชี/แผนของคุณอ่านหน้าต่าง Fable ไม่ได้ (แอพถอยไปใช้ Haiku probe อัตโนมัติ)
+>
+> **OpenCode Go** โชว์ **5-hour (rolling) + weekly + monthly** จาก CLI ในเครื่อง —
+> pace ของ monthly คิดจาก "calendar month" ที่จบที่เวลา reset (28–31 วัน) ไม่ใช่ 30 วันคงที่

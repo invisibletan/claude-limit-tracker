@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import ServiceManagement
 import UsageCore
@@ -29,6 +30,8 @@ struct PreferencesView: View {
     @AppStorage(PrefKey.notifyPaceFast) private var notifyPaceFast = PrefKey.defaultNotifyPaceFast
     @AppStorage(PrefKey.trackCodex) private var trackCodex = PrefKey.defaultTrackCodex
     @AppStorage(PrefKey.showCodexInMenuBar) private var showCodexInMenuBar = PrefKey.defaultShowCodexInMenuBar
+    @AppStorage(PrefKey.trackOpenCode) private var trackOpenCode = PrefKey.defaultTrackOpenCode
+    @AppStorage(PrefKey.showOpenCodeInMenuBar) private var showOpenCodeInMenuBar = PrefKey.defaultShowOpenCodeInMenuBar
 
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var launchError: String?
@@ -112,6 +115,23 @@ struct PreferencesView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("OpenCode Go") {
+                    Toggle("Track OpenCode Go usage", isOn: $trackOpenCode)
+                        .onChange(of: trackOpenCode) { _, enabled in
+                            if enabled { Task { await store.refresh() } } else { store.openCode = nil }
+                        }
+                    Toggle("Show on menu bar (OC)", isOn: $showOpenCodeInMenuBar)
+                        .disabled(!trackOpenCode)
+                    if trackOpenCode, let status = openCodeStatus {
+                        Text(status.text).font(.caption)
+                            .foregroundStyle(status.isError ? .red : .green)
+                            .textSelection(.enabled)
+                    }
+                    Text("Shows the OpenCode Go 5-hour, weekly and monthly limits by asking your installed `opencode` CLI. OpenCode keeps its own sign-in; this app never reads or stores its credentials. The OC segment's 5-hour and weekly meters follow the Session and Weekly element settings below; its monthly M: group follows the third-window (F:) settings.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Menu bar") {
                     Toggle("Clawd mascot", isOn: $showMenuBarMascot)
                     Toggle("Account names", isOn: $showMenuBarNames)
@@ -185,7 +205,7 @@ struct PreferencesView: View {
                         .onChange(of: notifyPaceFast) { _, enabled in
                             if enabled { store.requestNotificationAuthorization() }
                         }
-                    Text("A macOS notification fires the moment any window (5-hour, weekly, or Current week (Fable)) starts burning 🔥 Fast, and again when it eases back below Fast. macOS asks for notification permission the first time. A window resetting is not treated as \"back below Fast\".")
+                    Text("A macOS notification fires the moment any window (5-hour, weekly, Current week (Fable), Codex, or OpenCode Go) starts burning 🔥 Fast, and again when it eases back below Fast. macOS asks for notification permission the first time. A window resetting is not treated as \"back below Fast\".")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -209,8 +229,7 @@ struct PreferencesView: View {
             }
             .formStyle(.grouped)
         }
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 480, height: min(760, (NSScreen.main?.visibleFrame.height ?? 880) - 120))
     }
 
     private var codexStatus: (text: String, isError: Bool)? {
@@ -218,6 +237,15 @@ struct PreferencesView: View {
         if let error = codex.error { return (error, true) }
         guard let snapshot = codex.snapshot else { return nil }
         return ("Connected" + (snapshot.planName.map { " · \($0) plan" } ?? ""), false)
+    }
+
+    private var openCodeStatus: (text: String, isError: Bool)? {
+        guard let openCode = store.openCode else { return nil }
+        if let error = openCode.error { return (error, true) }
+        guard let snapshot = openCode.snapshot else { return nil }
+        let workspace = snapshot.workspaceName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = workspace.flatMap { $0.isEmpty ? nil : $0 }
+        return ("Connected" + (name.map { " · \($0)" } ?? ""), false)
     }
 
     private func remove(_ account: Account) {

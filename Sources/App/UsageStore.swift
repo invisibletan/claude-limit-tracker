@@ -41,6 +41,10 @@ enum PrefKey {
     static let defaultTrackCodex = true
     static let showCodexInMenuBar = "showCodexInMenuBar"
     static let defaultShowCodexInMenuBar = true
+    static let trackOpenCode = "trackOpenCode"
+    static let defaultTrackOpenCode = true
+    static let showOpenCodeInMenuBar = "showOpenCodeInMenuBar"
+    static let defaultShowOpenCodeInMenuBar = true
 }
 
 /// Fetched usage for one account.
@@ -57,12 +61,22 @@ struct CodexUsageState {
     var isInstalled = true
 }
 
+/// OpenCode Go usage read through the local OpenCode CLI. `isInstalled == false`
+/// keeps OpenCode out of the panel for people who don't use it.
+struct OpenCodeUsageState {
+    var snapshot: OpenCodeSnapshot?
+    var error: String?
+    var isInstalled = true
+}
+
 @MainActor
 final class UsageStore: ObservableObject {
     @Published var accounts: [Account] = AccountStore.load()
     @Published var usage: [UUID: AccountUsage] = [:]
     /// nil while Codex tracking is off.
     @Published var codex: CodexUsageState?
+    /// nil while OpenCode Go tracking is off.
+    @Published var openCode: OpenCodeUsageState?
     @Published var isRefreshing = false
     /// Owns the 15fps mascot/ring animation frame. A plain `let`, NOT
     /// `@Published` — the App struct's Scene body must never depend on
@@ -76,6 +90,7 @@ final class UsageStore: ObservableObject {
     /// silently); only later transitions notify.
     private var paceMemory: [UUID: WindowPaceStates] = [:]
     private var codexPaceMemory: WindowPaceStates?
+    private var openCodePaceMemory: WindowPaceStates?
     private let notifier = PaceNotifier()
 
     var hasAccounts: Bool { !accounts.isEmpty }
@@ -125,6 +140,8 @@ final class UsageStore: ObservableObject {
             PrefKey.notifyPaceFast: PrefKey.defaultNotifyPaceFast,
             PrefKey.trackCodex: PrefKey.defaultTrackCodex,
             PrefKey.showCodexInMenuBar: PrefKey.defaultShowCodexInMenuBar,
+            PrefKey.trackOpenCode: PrefKey.defaultTrackOpenCode,
+            PrefKey.showOpenCodeInMenuBar: PrefKey.defaultShowOpenCodeInMenuBar,
         ])
         if defaults.bool(forKey: PrefKey.notifyPaceFast) {
             notifier.requestAuthorization()
@@ -191,6 +208,17 @@ final class UsageStore: ObservableObject {
                 showsWeekly: codexSnapshot.weeklyTitle != nil
             ))
         }
+        if let openCodeSnapshot = openCode?.snapshot,
+           UserDefaults.standard.bool(forKey: PrefKey.showOpenCodeInMenuBar) {
+            entries.append(MenuBarEntry(
+                name: nil,
+                snapshot: openCodeSnapshot.usage,
+                isStale: Staleness.isStale(lastSuccess: openCodeSnapshot.usage.updatedAt, refreshInterval: interval),
+                tag: "OC",
+                showsWeekly: openCodeSnapshot.weeklyTitle != nil,
+                showsSession: openCodeSnapshot.sessionTitle != nil
+            ))
+        }
         return entries
     }
 
@@ -248,6 +276,7 @@ final class UsageStore: ObservableObject {
 
         let current = accounts
         async let codexResult = Self.fetchCodex(enabled: UserDefaults.standard.bool(forKey: PrefKey.trackCodex))
+        async let openCodeResult = Self.fetchOpenCode(enabled: UserDefaults.standard.bool(forKey: PrefKey.trackOpenCode))
         let results = await withTaskGroup(of: (UUID, AccountUsage).self) { group in
             for account in current {
                 group.addTask {
@@ -280,9 +309,12 @@ final class UsageStore: ObservableObject {
 
         let codexFresh = await codexResult
         mergeCodex(codexFresh)
+        let openCodeFresh = await openCodeResult
+        mergeOpenCode(openCodeFresh)
 
         detectPaceCrossings(results: results, accounts: current)
         detectCodexPaceCrossings(codexFresh?.snapshot)
+        detectOpenCodePaceCrossings(openCodeFresh?.snapshot)
     }
 
     nonisolated private static func fetchCodex(enabled: Bool) async -> CodexUsageState? {
@@ -309,6 +341,33 @@ final class UsageStore: ObservableObject {
             codex = CodexUsageState(snapshot: previous, error: fresh.error, isInstalled: fresh.isInstalled)
         } else {
             codex = fresh
+        }
+    }
+
+    nonisolated private static func fetchOpenCode(enabled: Bool) async -> OpenCodeUsageState? {
+        guard enabled else { return nil }
+        do {
+            let limits = try await OpenCodeCLI.fetchLimits()
+            return OpenCodeUsageState(snapshot: OpenCodeSnapshot.build(from: limits), error: nil)
+        } catch OpenCodeError.notInstalled {
+            return OpenCodeUsageState(snapshot: nil, error: OpenCodeError.notInstalled.localizedDescription, isInstalled: false)
+        } catch {
+            return OpenCodeUsageState(snapshot: nil, error: error.localizedDescription)
+        }
+    }
+
+    private func mergeOpenCode(_ fresh: OpenCodeUsageState?) {
+        // Re-read the toggle: it may have been switched off while this refresh ran.
+        guard let fresh, UserDefaults.standard.bool(forKey: PrefKey.trackOpenCode) else {
+            openCode = nil
+            openCodePaceMemory = nil
+            return
+        }
+        // Same policy as accounts: an error keeps the last good numbers.
+        if fresh.snapshot == nil, let previous = openCode?.snapshot {
+            openCode = OpenCodeUsageState(snapshot: previous, error: fresh.error, isInstalled: fresh.isInstalled)
+        } else {
+            openCode = fresh
         }
     }
 
@@ -359,6 +418,38 @@ final class UsageStore: ObservableObject {
             }
         }
         codexPaceMemory = next
+    }
+
+    /// OpenCode Go gets the same alerts for its rolling, weekly and monthly
+    /// windows. `WindowPaceStates`'s third (`fable`) slot carries the monthly
+    /// window here; Claude's Fable meter is not involved.
+    private func detectOpenCodePaceCrossings(_ snapshot: OpenCodeSnapshot?) {
+        guard let snapshot, openCode != nil else { return }
+        let next = WindowPaceStates(
+            session: snapshot.sessionTitle == nil ? nil : snapshot.usage.fiveHour.pace?.state,
+            weekly: snapshot.weeklyTitle == nil ? nil : snapshot.usage.weekly.pace?.state,
+            fable: snapshot.monthlyTitle == nil ? nil : snapshot.usage.tertiary?.pace?.state
+        )
+        if UserDefaults.standard.bool(forKey: PrefKey.notifyPaceFast) {
+            for crossing in PaceAlerts.crossings(from: openCodePaceMemory, to: next) {
+                var title = ""
+                var meter: Meter?
+                switch crossing.window {
+                case .session:
+                    title = snapshot.sessionTitle ?? ""
+                    meter = snapshot.usage.fiveHour
+                case .weekly:
+                    title = snapshot.weeklyTitle ?? ""
+                    meter = snapshot.usage.weekly
+                case .fable:
+                    title = snapshot.monthlyTitle ?? ""
+                    meter = snapshot.usage.tertiary
+                }
+                notifier.notify(crossing.alert, accountName: nil,
+                                window: .custom("OpenCode Go \(title)"), percent: meter?.percent)
+            }
+        }
+        openCodePaceMemory = next
     }
 
     private func label(_ window: PaceWindow) -> PaceWindowLabel {

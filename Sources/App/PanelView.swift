@@ -1,11 +1,13 @@
 import SwiftUI
 import UsageCore
 
-/// The dropdown panel: each account's two limit meters, plus actions.
+/// The dropdown panel: each account's limit meters, optional Codex / OpenCode Go
+/// sections, plus actions.
 struct PanelView: View {
     @ObservedObject var store: UsageStore
     @Environment(\.openSettings) private var openSettings
     @AppStorage(PrefKey.showCodexInMenuBar) private var showCodexInMenuBar = PrefKey.defaultShowCodexInMenuBar
+    @AppStorage(PrefKey.showOpenCodeInMenuBar) private var showOpenCodeInMenuBar = PrefKey.defaultShowOpenCodeInMenuBar
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -27,6 +29,11 @@ struct PanelView: View {
                 codexSection(codex)
             }
 
+            if showsOpenCode, let openCode = store.openCode {
+                Divider()
+                openCodeSection(openCode)
+            }
+
             Divider()
             actions
         }
@@ -38,8 +45,8 @@ struct PanelView: View {
     private func accountSection(_ account: Account) -> some View {
         let entry = store.usage[account.id]
         VStack(alignment: .leading, spacing: 6) {
-            // With Codex below, even a single account needs its label.
-            if store.accounts.count > 1 || showsCodex {
+            // With Codex or OpenCode below, even a single account needs its label.
+            if store.accounts.count > 1 || showsCodex || showsOpenCode {
                 HStack(spacing: 5) {
                     if account.showInMenuBar {
                         Circle().fill(Color.secondary).frame(width: 5, height: 5)
@@ -70,6 +77,13 @@ struct PanelView: View {
     private var showsCodex: Bool {
         guard let codex = store.codex else { return false }
         return codex.isInstalled || codex.snapshot != nil
+    }
+
+    /// OpenCode Go appears once tracking is on and the CLI is installed (or it
+    /// has numbers to keep).
+    private var showsOpenCode: Bool {
+        guard let openCode = store.openCode else { return false }
+        return openCode.isInstalled || openCode.snapshot != nil
     }
 
     @ViewBuilder
@@ -105,6 +119,46 @@ struct PanelView: View {
         }
     }
 
+    @ViewBuilder
+    private func openCodeSection(_ openCode: OpenCodeUsageState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let workspace = openCode.snapshot?.workspaceName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let workspaceName: String? = workspace?.isEmpty == false ? workspace : nil
+            HStack(spacing: 5) {
+                if showOpenCodeInMenuBar {
+                    Circle().fill(Color.secondary).frame(width: 5, height: 5)
+                }
+                Text(workspaceName.map { "OpenCode Go · \($0)" } ?? "OpenCode Go")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            if let snapshot = openCode.snapshot {
+                if let title = snapshot.sessionTitle {
+                    MeterView(title: title, meter: snapshot.usage.fiveHour)
+                }
+                if let title = snapshot.weeklyTitle {
+                    MeterView(title: title, meter: snapshot.usage.weekly)
+                }
+                if let title = snapshot.monthlyTitle, let monthly = snapshot.usage.tertiary {
+                    MeterView(title: title, meter: monthly)
+                }
+                if let reached = snapshot.limitReachedText {
+                    Text(reached).font(.caption).foregroundStyle(.red)
+                }
+            }
+            // Like Codex, the error shows under kept numbers too — a signed-out
+            // CLI shouldn't look like a frozen meter.
+            if let error = openCode.error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            } else if openCode.snapshot == nil {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Reading…").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .center) {
             ClawdView(size: 20)
@@ -112,6 +166,7 @@ struct PanelView: View {
             Spacer()
             let updates = store.usage.values.compactMap { $0.snapshot?.updatedAt }
                 + [store.codex?.snapshot?.usage.updatedAt].compactMap { $0 }
+                + [store.openCode?.snapshot?.usage.updatedAt].compactMap { $0 }
             if let updated = updates.max() {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(Format.updatedAgo(updated, now: context.date))
